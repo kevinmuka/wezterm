@@ -2735,6 +2735,12 @@ impl TermWindow {
     ) -> anyhow::Result<PerformAssignmentResult> {
         use KeyAssignment::*;
 
+        if std::env::var("WEZTERM_SINGLE_SESSION_MODE").as_deref() == Ok("1")
+            && assignment.is_disallowed_in_single_session()
+        {
+            return Ok(PerformAssignmentResult::Handled);
+        }
+
         if let Some(modal) = self.get_modal() {
             if modal.perform_assignment(assignment, self) {
                 return Ok(PerformAssignmentResult::Handled);

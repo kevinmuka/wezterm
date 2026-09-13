@@ -272,6 +272,11 @@ impl GuiFrontEnd {
                 .detach();
             }
             ApplicationEvent::PerformKeyAssignment(action) => {
+                if std::env::var("WEZTERM_SINGLE_SESSION_MODE").as_deref() == Ok("1")
+                    && action.is_disallowed_in_single_session()
+                {
+                    return;
+                }
                 // We should only get here when there are no windows open
                 // and the user picks an action from the menubar.
                 // This is not currently possible, but could be in the

@@ -4,7 +4,8 @@ use crate::macos::{nsstring, nsstring_to_str};
 use crate::menu::{Menu, MenuItem};
 use crate::{ApplicationEvent, Connection};
 use cocoa::appkit::NSApplicationTerminateReply;
-use cocoa::base::id;
+use cocoa::appkit::NSApp;
+use cocoa::base::{id, nil};
 use cocoa::foundation::NSInteger;
 use config::keyassignment::KeyAssignment;
 use config::WindowCloseConfirmation;
@@ -14,6 +15,10 @@ use objc::runtime::{Class, Object, Sel, BOOL, NO, YES};
 use objc::*;
 
 const CLS_NAME: &str = "WezTermAppDelegate";
+
+fn single_session_mode() -> bool {
+    std::env::var("WEZTERM_SINGLE_SESSION_MODE").as_deref() == Ok("1")
+}
 
 extern "C" fn application_should_terminate(
     _self: &mut Object,
@@ -83,12 +88,37 @@ extern "C" fn application_open_untitled_file(
     let launched: BOOL = unsafe { *this.get_ivar("launched") };
     log::debug!("application_open_untitled_file launched={launched}");
     if let Some(conn) = Connection::get() {
-        if launched == YES {
+        if launched == YES && !single_session_mode() {
             conn.dispatch_app_event(ApplicationEvent::PerformKeyAssignment(
                 KeyAssignment::SpawnWindow,
             ));
         }
         return YES;
+    }
+    NO
+}
+
+extern "C" fn application_should_handle_reopen(
+    _self: &mut Object,
+    _sel: Sel,
+    app: *mut Object,
+    _has_visible_windows: BOOL,
+) -> BOOL {
+    if !single_session_mode() {
+        return YES;
+    }
+
+    unsafe {
+        let windows: id = msg_send![app, orderedWindows];
+        let window: id = msg_send![windows, firstObject];
+        if window != nil {
+            let miniaturized: BOOL = msg_send![window, isMiniaturized];
+            if miniaturized == YES {
+                let () = msg_send![window, deminiaturize: nil];
+            }
+            let () = msg_send![NSApp(), activateIgnoringOtherApps: YES];
+            let () = msg_send![window, makeKeyAndOrderFront: nil];
+        }
     }
     NO
 }
@@ -104,6 +134,9 @@ extern "C" fn wezterm_perform_key_assignment(
     log::debug!("wezterm_perform_key_assignment {action:?}",);
     match action {
         Some(RepresentedItem::KeyAssignment(action)) => {
+            if single_session_mode() && action.is_disallowed_in_single_session() {
+                return;
+            }
             if let Some(conn) = Connection::get() {
                 conn.dispatch_app_event(ApplicationEvent::PerformKeyAssignment(action));
             }
@@ -134,11 +167,13 @@ extern "C" fn application_dock_menu(
     _app: *mut Object,
 ) -> *mut Object {
     let dock_menu = Menu::new_with_title("");
-    let new_window_item =
-        MenuItem::new_with("New Window", Some(sel!(weztermPerformKeyAssignment:)), "");
-    new_window_item
-        .set_represented_item(RepresentedItem::KeyAssignment(KeyAssignment::SpawnWindow));
-    dock_menu.add_item(&new_window_item);
+    if !single_session_mode() {
+        let new_window_item =
+            MenuItem::new_with("New Window", Some(sel!(weztermPerformKeyAssignment:)), "");
+        new_window_item
+            .set_represented_item(RepresentedItem::KeyAssignment(KeyAssignment::SpawnWindow));
+        dock_menu.add_item(&new_window_item);
+    }
     dock_menu.autorelease()
 }
 
@@ -179,6 +214,11 @@ fn get_class() -> &'static Class {
                 sel!(applicationOpenUntitledFile:),
                 application_open_untitled_file
                     as extern "C" fn(&mut Object, Sel, *mut Object) -> BOOL,
+            );
+            cls.add_method(
+                sel!(applicationShouldHandleReopen:hasVisibleWindows:),
+                application_should_handle_reopen
+                    as extern "C" fn(&mut Object, Sel, *mut Object, BOOL) -> BOOL,
             );
         }
 

@@ -362,6 +362,10 @@ impl CommandDef {
             }
         }
 
+        if std::env::var("WEZTERM_SINGLE_SESSION_MODE").as_deref() == Ok("1") {
+            result.retain(|cmd| !cmd.action.is_disallowed_in_single_session());
+        }
+
         result
     }
 
