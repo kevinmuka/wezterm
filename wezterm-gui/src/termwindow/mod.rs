@@ -1879,6 +1879,10 @@ impl TermWindow {
         self.palette.as_ref().unwrap()
     }
 
+    fn window_drag_enabled(&self) -> bool {
+        !cfg!(target_os = "macos") || !self.config.macos_disable_window_drag
+    }
+
     pub fn config_was_reloaded(&mut self) {
         let effective_overrides = self.effective_config_overrides();
         log::debug!("config was reloaded, overrides: {:?}", effective_overrides);
@@ -1887,6 +1891,9 @@ impl TermWindow {
         self.connection_name = Connection::get().unwrap().name();
         let config = self.config_for_overrides(&effective_overrides);
         self.config = config.clone();
+        if !self.window_drag_enabled() {
+            self.window_drag_position.take();
+        }
         self.palette.take();
 
         let mux = Mux::get();
@@ -2974,7 +2981,9 @@ impl TermWindow {
                 self.clear_selection(pane);
             }
             StartWindowDrag => {
-                self.window_drag_position = self.current_mouse_event.clone();
+                if self.window_drag_enabled() {
+                    self.window_drag_position = self.current_mouse_event.clone();
+                }
             }
             OpenLinkAtMouseCursor => {
                 self.do_open_link_at_mouse_cursor(pane);

@@ -123,6 +123,17 @@ Important code paths:
   effective config through the spawn path so domains can apply it while building
   the command.
 
+## Block window dragging on macOS
+
+Set `config.macos_disable_window_drag = true` to block dragging a WezTerm window
+by its native title area, the empty part of the tab bar, or a binding that uses
+`StartWindowDrag`. The tab bar stays usable at the top or bottom. Native borders
+remain resizable if the window decorations enable resizing.
+
+The option defaults to `false`, applies to the entire window, and can also be
+set with `window:set_config_overrides()`. It takes effect when the window
+configuration reloads.
+
 ## Known limits
 
 - The API is fork-local and may conflict with future upstream names.
