@@ -513,11 +513,7 @@ impl Window {
                 NO,
             ));
 
-            apply_decorations_to_window(
-                &window,
-                config.window_decorations,
-                config.integrated_title_button_style,
-            );
+            apply_decorations_to_window(&window, &config);
 
             // Prevent Cocoa native tabs from being used
             let _: () = msg_send![*window, setTabbingMode:2 /* NSWindowTabbingModeDisallowed */];
@@ -984,12 +980,10 @@ impl WindowInner {
     }
 
     fn apply_decorations(&mut self) {
-        if !self.is_fullscreen() {
-            apply_decorations_to_window(
-                &self.window,
-                self.config.window_decorations,
-                self.config.integrated_title_button_style,
-            );
+        if self.is_fullscreen() {
+            apply_window_mobility(&self.window, &self.config);
+        } else {
+            apply_decorations_to_window(&self.window, &self.config);
         }
     }
 
@@ -1038,11 +1032,7 @@ impl WindowInner {
                 Some(saved_rect) => unsafe {
                     // Restore prior dimensions
                     self.window.orderOut_(nil);
-                    apply_decorations_to_window(
-                        &self.window,
-                        self.config.window_decorations,
-                        self.config.integrated_title_button_style,
-                    );
+                    apply_decorations_to_window(&self.window, &self.config);
                     self.window.setFrame_display_(saved_rect, YES);
                     self.window.makeKeyAndOrderFront_(nil);
                     self.window.setOpaque_(NO);
@@ -1174,11 +1164,7 @@ impl WindowInner {
             self.window
                 .setStyleMask_(NSWindowStyleMask::NSBorderlessWindowMask);
 
-            apply_decorations_to_window(
-                &self.window,
-                self.config.window_decorations,
-                self.config.integrated_title_button_style,
-            );
+            apply_decorations_to_window(&self.window, &self.config);
 
             self.update_titlebar_background();
 
@@ -1365,15 +1351,24 @@ fn effective_decorations(
     decorations
 }
 
-fn apply_decorations_to_window(
-    window: &StrongPtr,
-    decorations: WindowDecorations,
-    integrated_title_button_style: IntegratedTitleButtonStyle,
-) {
+fn apply_window_mobility(window: &StrongPtr, config: &ConfigHandle) {
+    unsafe {
+        window.setMovable_(if config.macos_disable_window_drag {
+            NO
+        } else {
+            YES
+        });
+    }
+}
+
+fn apply_decorations_to_window(window: &StrongPtr, config: &ConfigHandle) {
+    let decorations = config.window_decorations;
+    let integrated_title_button_style = config.integrated_title_button_style;
     let mask = decoration_to_mask(decorations, integrated_title_button_style);
     let decorations = effective_decorations(decorations, integrated_title_button_style);
     unsafe {
         window.setStyleMask_(mask);
+        apply_window_mobility(window, config);
 
         let hidden = if decorations.contains(WindowDecorations::TITLE)
             || decorations.contains(WindowDecorations::INTEGRATED_BUTTONS)

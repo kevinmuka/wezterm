@@ -484,11 +484,12 @@ impl super::TermWindow {
                             }
                         }
                     }
-                    // Potentially starting a drag by the tab bar
-                    if !maximized {
-                        self.window_drag_position.replace(event.clone());
+                    if self.window_drag_enabled() {
+                        if !maximized {
+                            self.window_drag_position.replace(event.clone());
+                        }
+                        context.request_drag_move();
                     }
-                    context.request_drag_move();
                 }
                 TabBarItem::WindowButton(button) => {
                     use window::IntegratedTitleButton as Button;

@@ -81,6 +81,9 @@ pub struct Config {
     #[dynamic(default)]
     pub window_decorations: WindowDecorations,
 
+    #[dynamic(default)]
+    pub macos_disable_window_drag: bool,
+
     #[dynamic(default = "default_integrated_title_buttons")]
     pub integrated_title_buttons: Vec<IntegratedTitleButton>,
 
