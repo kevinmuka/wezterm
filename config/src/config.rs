@@ -84,6 +84,9 @@ pub struct Config {
     #[dynamic(default)]
     pub macos_disable_window_drag: bool,
 
+    #[dynamic(default)]
+    pub macos_disable_mouse_resize: bool,
+
     #[dynamic(default = "default_integrated_title_buttons")]
     pub integrated_title_buttons: Vec<IntegratedTitleButton>,
 
