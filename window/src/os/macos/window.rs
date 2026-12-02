@@ -2887,6 +2887,28 @@ impl WindowView {
         }
     }
 
+    extern "C" fn will_resize(
+        this: &mut Object,
+        _sel: Sel,
+        window: id,
+        proposed_size: NSSize,
+    ) -> NSSize {
+        // AppKit also calls this for some programmatic frame changes.
+        if unsafe { window.inLiveResize() } != YES {
+            return proposed_size;
+        }
+        if let Some(this) = Self::get_this(this) {
+            if this
+                .inner
+                .try_borrow()
+                .is_ok_and(|inner| inner.config.macos_disable_mouse_resize)
+            {
+                return unsafe { NSWindow::frame(window) }.size;
+            }
+        }
+        proposed_size
+    }
+
     extern "C" fn will_start_live_resize(this: &mut Object, _sel: Sel, _notification: id) {
         if let Some(this) = Self::get_this(this) {
             let mut inner = this.inner.borrow_mut();
@@ -3254,6 +3276,10 @@ impl WindowView {
                 Self::allow_automatic_tabbing as extern "C" fn(&Object, Sel) -> BOOL,
             );
 
+            cls.add_method(
+                sel!(windowWillResize:toSize:),
+                Self::will_resize as extern "C" fn(&mut Object, Sel, id, NSSize) -> NSSize,
+            );
             cls.add_method(
                 sel!(windowWillStartLiveResize:),
                 Self::will_start_live_resize as extern "C" fn(&mut Object, Sel, id),
