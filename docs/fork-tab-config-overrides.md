@@ -142,10 +142,10 @@ managers can still resize the window programmatically. This setting defaults to
 `false` and is independent of `macos_disable_window_drag`. It also accepts
 per-window overrides via `window:set_config_overrides()`.
 
-When AppKit exposes a compatible native resize-cursor predicate, this option also
-hides the resize cursor at the window edges and corners. If that private hook is
-unavailable, AppKit retains its cursor behavior and the mouse resize lock still
-applies.
+On macOS versions with compatible AppKit hooks, this option hides the resize
+cursor and prevents AppKit from capturing clicks near the edges and corners for
+resize tracking. Clicks within the window can then reach its content. If the
+private hooks are unavailable, the live resize delegate still locks the size.
 
 ## Known limits
 

@@ -1355,7 +1355,7 @@ fn apply_window_mouse_settings(window: &StrongPtr, config: &ConfigHandle) {
     unsafe {
         let native_window: id = **window;
         (*native_window).set_ivar(
-            DISABLE_RESIZE_CURSOR_IVAR,
+            DISABLE_MOUSE_RESIZE_IVAR,
             BOOL::from(config.macos_disable_mouse_resize),
         );
         window.setMovable_(if config.macos_disable_window_drag {
@@ -1820,7 +1820,7 @@ impl Inner {
 
 const VIEW_CLS_NAME: &str = "WezTermWindowView";
 const WINDOW_CLS_NAME: &str = "WezTermWindow";
-const DISABLE_RESIZE_CURSOR_IVAR: &str = "weztermDisableResizeCursor";
+const DISABLE_MOUSE_RESIZE_IVAR: &str = "weztermDisableMouseResize";
 const TITLEBAR_VIEW_NAME: &str = "NSTitlebarContainerView";
 
 struct WindowView {
@@ -1898,7 +1898,7 @@ fn get_window_class() -> &'static Class {
         let window_class = class!(NSWindow);
         let mut cls =
             ClassDecl::new(WINDOW_CLS_NAME, window_class).expect("Unable to register Window class");
-        cls.add_ivar::<BOOL>(DISABLE_RESIZE_CURSOR_IVAR);
+        cls.add_ivar::<BOOL>(DISABLE_MOUSE_RESIZE_IVAR);
 
         extern "C" fn yes(_: &mut Object, _: Sel) -> BOOL {
             YES
@@ -1906,15 +1906,34 @@ fn get_window_class() -> &'static Class {
 
         extern "C" fn should_show_resize_cursor(this: &mut Object, _: Sel) -> BOOL {
             unsafe {
-                if *this.get_ivar::<BOOL>(DISABLE_RESIZE_CURSOR_IVAR) == YES {
+                if *this.get_ivar::<BOOL>(DISABLE_MOUSE_RESIZE_IVAR) == YES {
                     return NO;
                 }
                 msg_send![super(this, class!(NSWindow)), _shouldShowResizeCursor]
             }
         }
 
+        extern "C" fn resize_direction_for_mouse_location(
+            this: &mut Object,
+            _: Sel,
+            location: NSPoint,
+            for_touch: BOOL,
+        ) -> NSInteger {
+            unsafe {
+                if *this.get_ivar::<BOOL>(DISABLE_MOUSE_RESIZE_IVAR) == YES {
+                    // AppKit uses -1 when the location does not hit a resize edge.
+                    return -1;
+                }
+                msg_send![
+                    super(this, class!(NSWindow)),
+                    _resizeDirectionForMouseLocation:location
+                    forTouch:for_touch
+                ]
+            }
+        }
+
         unsafe {
-            // Keep AppKit's behavior if this private predicate is absent or has changed ABI.
+            // Keep AppKit's behavior when a private selector is absent or has changed ABI.
             let resize_cursor = sel!(_shouldShowResizeCursor);
             if window_class
                 .instance_method(resize_cursor)
@@ -1925,6 +1944,22 @@ fn get_window_class() -> &'static Class {
                 cls.add_method(
                     resize_cursor,
                     should_show_resize_cursor as extern "C" fn(&mut Object, Sel) -> BOOL,
+                );
+            }
+            let resize_direction = sel!(_resizeDirectionForMouseLocation:forTouch:);
+            if window_class
+                .instance_method(resize_direction)
+                .is_some_and(|method| {
+                    method.arguments_count() == 4
+                        && method.return_type() == NSInteger::encode()
+                        && method.argument_type(2) == Some(NSPoint::encode())
+                        && method.argument_type(3) == Some(BOOL::encode())
+                })
+            {
+                cls.add_method(
+                    resize_direction,
+                    resize_direction_for_mouse_location
+                        as extern "C" fn(&mut Object, Sel, NSPoint, BOOL) -> NSInteger,
                 );
             }
             cls.add_method(
